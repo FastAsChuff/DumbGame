@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>DUMB! · the reflex square</title>
+<style>
+  :root{
+    --display: Impact, "Arial Black", "Franklin Gothic Bold", "Trebuchet MS", sans-serif;
+    --mono: "Cascadia Mono", "SF Mono", Consolas, Menlo, "Courier New", monospace;
+    --body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    --ink: #f4eefc;
+    --dim: rgba(228,206,255,.55);
+  }
+  *{ box-sizing: border-box; }
+  html, body{ height: 100%; }
+  body{
+    margin: 0; overflow: hidden; background: #0b0512;
+    font-family: var(--body); color: var(--ink);
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body::before, body::after{
+    content:""; position: fixed; z-index: 0; border-radius: 50%;
+    filter: blur(90px); pointer-events: none;
+  }
+  body::before{
+    width: 52vmax; height: 52vmax; left: -12vmax; top: -18vmax;
+    background: radial-gradient(circle, rgba(122,42,172,.32), transparent 65%);
+    animation: drift1 26s ease-in-out infinite alternate;
+  }
+  body::after{
+    width: 46vmax; height: 46vmax; right: -10vmax; bottom: -16vmax;
+    background: radial-gradient(circle, rgba(42,82,192,.26), transparent 65%);
+    animation: drift2 32s ease-in-out infinite alternate;
+  }
+  @keyframes drift1{ to{ transform: translate(6vmax, 4vmax); } }
+  @keyframes drift2{ to{ transform: translate(-5vmax, -5vmax); } }
+
+  #wrap{ position: relative; z-index: 1; height: 100%; display: flex; align-items: center; justify-content: center; }
+  #stage{
+    position: relative; overflow: hidden; border-radius: 18px; background: #160a24;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 30px 90px rgba(0,0,0,.65), 0 0 80px rgba(150,50,210,.14);
+    animation: stageIn .6s ease both;
+  }
+  @keyframes stageIn{ from{ opacity: 0; transform: scale(.97) translateY(10px); } }
+  #game{ display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+
+  .hud{ position: absolute; z-index: 10; pointer-events: none; color: var(--ink); }
+
+  .brand{ top: 16px; left: 20px; }
+  .logo{
+    font-family: var(--display); font-weight: 900; font-size: 34px; line-height: .9;
+    letter-spacing: .5px; transform: rotate(-2deg);
+    text-shadow: 0 3px 0 rgba(138,28,152,.6), 0 8px 22px rgba(0,0,0,.5);
+  }
+  .logo .bang, .ov-title .bang{ color: #ff5db1; }
+  .ov-title .bang{ display: inline-block; animation: bang 2.4s ease-in-out infinite; }
+  @keyframes bang{ 0%,100%{ transform: translateY(0) rotate(0); } 50%{ transform: translateY(-6px) rotate(6deg); } }
+  .tag{ font-size: 11.5px; color: var(--dim); margin-top: 3px; }
+  .hints{ margin-top: 10px; font-family: var(--mono); font-size: 10px; color: var(--dim); display: flex; gap: 12px; flex-wrap: wrap; }
+  kbd{
+    font-family: var(--mono); font-size: 9.5px; padding: 2px 6px 3px; margin-right: 2px;
+    border: 1px solid rgba(230,180,255,.35); border-bottom-width: 2px; border-radius: 5px;
+    background: rgba(255,255,255,.06); color: #e9d9ff;
+  }
+
+  .stats{ left: 20px; bottom: 16px; display: flex; align-items: flex-end; gap: 20px; }
+  .stat .lbl{ display: block; font-family: var(--mono); font-size: 9.5px; letter-spacing: 2.5px; color: var(--dim); }
+  .stat .val{
+    display: block; font-family: var(--mono); font-weight: 700; font-size: 24px; line-height: 1.15;
+    text-shadow: 0 2px 8px rgba(0,0,0,.55);
+  }
+  #pips{ display: flex; gap: 4px; align-items: center; padding-bottom: 5px; min-height: 12px; }
+  #pips i{ width: 10px; height: 10px; border-radius: 2px; box-shadow: 0 0 6px rgba(255,255,255,.25); }
+  #pips .more{ font-family: var(--mono); font-size: 10px; color: var(--dim); margin-left: 3px; }
+
+  .buttons{ top: 16px; right: 20px; display: flex; gap: 8px; z-index: 20; }
+  .buttons button{
+    pointer-events: auto; cursor: pointer;
+    font-family: var(--mono); font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase;
+    color: #e9d9ff; background: rgba(30,12,48,.72);
+    border: 1px solid rgba(210,120,255,.35); border-radius: 8px; padding: 7px 11px;
+    transition: transform .15s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .buttons button:hover{
+    transform: translateY(-2px); border-color: rgba(255,150,255,.8);
+    box-shadow: 0 6px 18px rgba(190,80,230,.35); background: rgba(52,20,84,.85);
+  }
+  .buttons button:active{ transform: translateY(0) scale(.96); }
+  .buttons button:focus-visible{ outline: 2px solid #ff7be0; outline-offset: 2px; }
+  #btnMute.off{ color: rgba(230,215,255,.4); text-decoration: line-through; }
+
+  #veil{
+    position: absolute; inset: 0; z-index: 25; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; cursor: pointer;
+    background: rgba(10,4,18,.72); opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility .3s ease;
+  }
+  #veil.on{ opacity: 1; visibility: visible; }
+  #veil .big{ font-family: var(--display); font-size: 64px; letter-spacing: 6px; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  #veil .small{ font-family: var(--mono); font-size: 12px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; }
+
+  #overlay{
+    position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; background: radial-gradient(1000px 640px at 50% 28%, rgba(58,20,84,.88), rgba(12,5,20,.96));
+    transition: opacity .5s ease, visibility .5s ease;
+  }
+  #overlay.hidden{ opacity: 0; visibility: hidden; pointer-events: none; }
+  .ov-inner{ display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px; text-align: center; max-height: 100%; overflow-y: auto; }
+  .demo{
+    position: relative; width: 130px; height: 130px; border: 2px solid rgba(230,140,255,.4); border-radius: 14px;
+    background: rgba(255,255,255,.04); overflow: hidden; flex: none;
+    box-shadow: inset 0 0 24px rgba(150,60,200,.25), 0 0 30px rgba(150,60,200,.18);
+  }
+  .demo .chip{
+    position: absolute; left: 6px; top: 6px; width: 30px; height: 30px; border-radius: 7px; background: #ff4646;
+    animation: demoMove 3.2s cubic-bezier(.55,.08,.45,.92) infinite, demoColor 9.6s steps(1) infinite;
+  }
+  @keyframes demoMove{
+    0%, 100%{ left: 6px;  top: 6px; }
+    25%     { left: 90px; top: 6px; }
+    50%     { left: 90px; top: 90px; }
+    75%     { left: 6px;  top: 90px; }
+  }
+  @keyframes demoColor{
+    0%     { background-color: #ff4646; box-shadow: 0 0 12px rgba(255,70,70,.9); }
+    16.7%  { background-color: #3ee06b; box-shadow: 0 0 12px rgba(62,224,107,.9); }
+    33.4%  { background-color: #4d6dff; box-shadow: 0 0 12px rgba(77,109,255,.9); }
+    50%    { background-color: #25e2e2; box-shadow: 0 0 12px rgba(37,226,226,.9); }
+    66.7%  { background-color: #c57a5e; box-shadow: 0 0 12px rgba(197,122,94,.9); }
+    83.4%  { background-color: #8aa7e8; box-shadow: 0 0 12px rgba(138,167,232,.9); }
+  }
+  .ov-title{
+    font-family: var(--display); font-weight: 900; font-size: clamp(54px, 10.5vh, 108px);
+    line-height: .85; letter-spacing: 1px; transform: rotate(-2.5deg); color: #fff;
+    text-shadow: 0 5px 0 rgba(126,22,140,.85), 0 12px 0 rgba(0,0,0,.25), 0 22px 44px rgba(0,0,0,.6);
+    margin-top: -4px;
+  }
+  .ov-sub{ font-size: 15px; color: var(--dim); margin-top: -6px; }
+  .howto{ display: flex; flex-direction: column; gap: 9px; text-align: left; margin-top: 4px; }
+  .howto .row{ display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: #e6d9f7; }
+  .howto .row b{ color: #fff; }
+  .howto .ic{ width: 16px; height: 16px; border-radius: 4px; flex: none; box-shadow: 0 0 10px rgba(255,255,255,.25); }
+  .startpill{
+    margin-top: 8px; font-family: var(--mono); font-size: 13px; letter-spacing: 3px; text-transform: uppercase;
+    padding: 13px 30px; border-radius: 999px; color: #fff;
+    background: linear-gradient(180deg, rgba(255,90,220,.28), rgba(255,90,220,.12));
+    border: 1px solid rgba(255,120,230,.7); animation: pulse 1.6s ease-in-out infinite;
+  }
+  @keyframes pulse{ 0%,100%{ box-shadow: 0 0 0 0 rgba(255,90,220,.45); } 50%{ box-shadow: 0 0 0 12px rgba(255,90,220,0); } }
+  .credit{ font-family: var(--mono); font-size: 10px; color: rgba(230,200,255,.4); letter-spacing: 1px; }
+
+  @media (max-width: 760px){
+    .hints{ display: none; }
+    .logo{ font-size: 26px; }
+    .stat .val{ font-size: 18px; }
+    .buttons button{ padding: 6px 8px; font-size: 9.5px; }
+    .demo{ transform: scale(.72); margin: -18px 0; }
+    .howto .row{ font-size: 12px; }
+    #veil .big{ font-size: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce){
+    body::before, body::after, .demo .chip, .startpill, .ov-title .bang, #stage{ animation: none; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <div class="hud brand">
+      <div class="logo">DUMB<span class="bang">!</span></div>
+      <div class="tag">the gloriously silly reflex square</div>
+      <div class="hints">
+        <span><kbd>CLICK</kbd>the chip</span>
+        <span><kbd>R</kbd>reset</span>
+        <span><kbd>P</kbd>pause</span>
+        <span><kbd>M</kbd>sound</span>
+      </div>
+    </div>
+
+    <div class="hud stats">
+      <div class="stat"><span class="lbl">STREAK</span><span class="val" id="streakVal">0</span></div>
+      <div class="stat"><span class="lbl">SPEED</span><span class="val" id="speedVal">&times;1</span></div>
+      <div class="stat"><span class="lbl">SIZE</span><span class="val" id="chipVal">150</span></div>
+      <div id="pips"></div>
+    </div>
+
+    <div class="hud buttons">
+      <button id="btnMute"  type="button" aria-label="Toggle sound">SOUND</button>
+      <button id="btnPause" type="button" aria-label="Toggle pause">PAUSE</button>
+      <button id="btnReset" type="button" aria-label="Restart game">RESET</button>
+    </div>
+
+    <div id="veil">
+      <div class="big">PAUSED</div>
+      <div class="small">press P or click to resume</div>
+    </div>
+
+    <div id="overlay">
+      <div class="ov-inner">
+        <div class="demo"><div class="chip"></div></div>
+        <div class="ov-title">DUMB<span class="bang">!</span></div>
+        <div class="ov-sub">click the bouncing chip. that's the whole game.</div>
+        <div class="howto">
+          <div class="row"><span class="ic" style="background:#ff4646"></span><span>Click the chip &mdash; it changes <b>colour</b>, <b>turns</b> and gets <b>faster</b></span></div>
+          <div class="row"><span class="ic" style="background:#25e2e2"></span><span>It escapes off screen? It <b>shrinks</b> and your <b>streak resets</b></span></div>
+          <div class="row"><span class="ic" style="background:#3ee06b"></span><span>Press <kbd>R</kbd> any time for a <b>full reset</b></span></div>
+        </div>
+        <div class="startpill">click anywhere to play</div>
+        <div class="credit">html remake of simon goater's pygame &ldquo;dumb.py&rdquo;</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+/* ---------------- constants ---------------- */
+const W = 1280, H = 720;                 // logical playfield (same as original)
+const STEP = 1 / 60;                     // fixed 60 Hz game tick (matches clock.tick(60))
+const CHIP_COLORS = [                    // the original 6 colours, brightened slightly for the dark stage
+  { c: "#ff4646", d: "#8f1420" },
+  { c: "#3ee06b", d: "#0e7a34" },
+  { c: "#4d6dff", d: "#1b2e9c" },
+  { c: "#25e2e2", d: "#0b8080" },
+  { c: "#c57a5e", d: "#65372a" },
+  { c: "#8aa7e8", d: "#3a5596" },
+];
+const DIRS = [ [1,0], [0,1], [-1,0], [0,-1] ];  // right, down, left, up — same order as rectm_xdir/ydir
+const PANEL = { x: W - 330, y: 80, w: 290, h: 80 };  // the original target rect, now the score panel
+const SPAWN = { x: 25, y: 150, s: 150 };
+const MONO    = '"Cascadia Mono","SF Mono",Consolas,Menlo,"Courier New",monospace';
+const DISPLAY = 'Impact,"Arial Black","Franklin Gothic Bold","Trebuchet MS",sans-serif';
+
+/* ---------------- dom ---------------- */
+const stage    = document.getElementById("stage");
+const canvas   = document.getElementById("game");
+const ctx      = canvas.getContext("2d");
+const elStreak = document.getElementById("streakVal");
+const elSpeed  = document.getElementById("speedVal");
+const elChip   = document.getElementById("chipVal");
+const elPips   = document.getElementById("pips");
+const overlay  = document.getElementById("overlay");
+const veil     = document.getElementById("veil");
+const btnMute  = document.getElementById("btnMute");
+const btnPause = document.getElementById("btnPause");
+const btnReset = document.getElementById("btnReset");
+
+/* ---------------- game state ---------------- */
+const state = {
+  started: false, paused: false,
+  x: SPAWN.x, y: SPAWN.y, w: SPAWN.s, h: SPAWN.s,
+  color: 0, dir: 0, speed: 1,
+  streak: 0,   // colourno
+  best: 0,     // maxcolourno (the score)
+};
+const fx = { t: 0, flash: 0, shake: 0, pop: 0, squash: 0, spawn: 0 };
+let particles = [], rings = [], floats = [], trail = [];
+
+/* ambient starfield */
+const stars = [];
+(function makeStars(){
+  const tints = ["255,255,255", "200,160,255", "140,220,255", "255,190,230"];
+  for (let i = 0; i < 110; i++){
+    stars.push({
+      x: Math.random() * W, y: Math.random() * H,
+      z: .3 + Math.random() * .7,
+      r: .8 + Math.random() * 1.8,
+      c: tints[(Math.random() * tints.length) | 0],
+      p: Math.random() * Math.PI * 2,
+      s: .5 + Math.random() * 1.5,
+    });
+  }
+})();
+
+/* ---------------- sizing (crisp on any DPI, fits any window) ---------------- */
+let viewScale = 1;
+function resize(){
+  const pad = 28;
+  let sw = Math.max(280, window.innerWidth  - pad * 2);
+  let sh = Math.max(160, window.innerHeight - pad * 2);
+  const ar = W / H;
+  if (sw / sh > ar) sw = sh * ar; else sh = sw / ar;
+  sw = Math.floor(sw); sh = Math.floor(sh);
+  stage.style.width  = sw + "px";
+  stage.style.height = sh + "px";
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width  = Math.max(1, Math.round(sw * dpr));
+  canvas.height = Math.max(1, Math.round(sh * dpr));
+  viewScale = canvas.width / W;
+}
+window.addEventListener("resize", resize);
+resize();
+
+/* ---------------- sound (WebAudio, no files) ---------------- */
+let AC = null, muted = false;
+function ensureAudio(){
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC && AC.state === "suspended") AC.resume();
+  } catch (e) { AC = null; }
+}
+function beep(freq, dur, type, vol, delay, slideTo){
+  if (!AC || muted) return;
+  try {
+    const t0 = AC.currentTime + (delay || 0);
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(Math.max(40, freq), t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  } catch (e) { /* audio is optional */ }
+}
+const sfx = {
+  click(n, best){
+    const f = 300 + Math.min(n, 28) * 42;
+    beep(f, .08, "square", .10);
+    if (best) beep(f * 1.5, .11, "triangle", .10, .05);
+  },
+  lose(){ beep(340, .28, "sawtooth", .12, 0, 70); beep(160, .22, "square", .07, .09, 50); },
+  reset(){ beep(520, .06, "square", .07); beep(390, .08, "square", .07, .07); },
+  start(){ beep(392, .07, "triangle", .09); beep(523, .07, "triangle", .09, .08); beep(784, .12, "triangle", .10, .16); },
+};
+
+/* ---------------- helpers ---------------- */
+function rr(x, y, w, h, r){          // rounded-rect path (no external libs)
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y,     x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x,     y + h, r);
+  ctx.arcTo(x,     y + h, x,     y,     r);
+  ctx.arcTo(x,     y,     x + w, y,     r);
+  ctx.closePath();
+}
+function addFloat(x, y, text, color, size){
+  floats.push({ x: x, y: y, text: text, color: color, size: size, life: 1 });
+}
+function burst(x, y, color, n, big){
+  for (let i = 0; i < n; i++){
+    const a  = Math.random() * Math.PI * 2;
+    const sp = 60 + Math.random() * (big ? 320 : 220);
+    particles.push({
+      x: x, y: y,
+      vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (big ? 40 : 20),
+      g: 420, size: 2.5 + Math.random() * (big ? 5 : 3.5),
+      life: 1, dec: 1.4 + Math.random() * 1.2, color: color,
+    });
+  }
+  if (particles.length > 420) particles.splice(0, particles.length - 420);
+}
+
+/* ---------------- the game rules (identical to the pygame original) ---------------- */
+function hitChip(){
+  const s = state;
+  s.color  = (s.color + 1) % CHIP_COLORS.length;   // next colour
+  s.dir    = (s.dir + 1) % 4;                      // next direction
+  s.speed += 1;                                    // +1 speed
+  s.streak += 1;                                   // colourno++
+  const isBest = s.streak > s.best;
+  if (isBest){ s.best = s.streak; fx.pop = 1; }    // maxcolourno = max(...)
+  fx.squash = 1;
+  const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+  const col = CHIP_COLORS[s.color].c;
+  burst(cx, cy, col, isBest ? 26 : 14, isBest);
+  rings.push({ x: cx, y: cy, r: Math.max(s.w, s.h) * .45, vr: 260, a: .9, color: col });
+  addFloat(cx, cy - 14, "+" + s.streak, "#ffffff", 26);
+  if (isBest && s.streak % 5 === 0) addFloat(W / 2, 200, "STREAK ×" + s.streak + "!", "#ffd54d", 44);
+  sfx.click(s.streak, isBest);
+  updateHUD();
+}
+
+function die(){   // chip fully off screen: shrink 5px, respawn at (25,25), keep best score
+  const s = state;
+  const col = CHIP_COLORS[s.color].c;
+  const cx = Math.min(Math.max(s.x + s.w / 2, 40), W - 40);
+  const cy = Math.min(Math.max(s.y + s.h / 2, 40), H - 40);
+  if (s.w > 50) s.w -= 5;
+  if (s.h > 50) s.h -= 5;
+  burst(cx, cy, col, 46, true);
+  burst(cx, cy, "#ffffff", 12, false);
+  s.x = SPAWN.x; s.y = SPAWN.y;
+  s.color = 0; s.dir = 0; s.speed = 1; s.streak = 0;
+  trail.length = 0;
+  fx.flash = 1; fx.shake = 16; fx.spawn = 1;
+  addFloat(W / 2, H / 2 - 60, "LOST IT!", "#ff5d6e", 52);
+  addFloat(W / 2, H / 2 - 12, "chip shrunk to " + s.w + "px", "rgba(255,255,255,.75)", 20);
+  sfx.lose();
+  updateHUD();
+}
+
+function restart(){   // the 'r' key: everything back to (25,25,150,150), score to 0
+  const s = state;
+  s.x = SPAWN.x; s.y = SPAWN.y; s.w = SPAWN.s; s.h = SPAWN.s;
+  s.color = 0; s.dir = 0; s.speed = 1; s.streak = 0; s.best = 0;
+  particles.length = 0; rings.length = 0; floats.length = 0; trail.length = 0;
+  fx.flash = 0; fx.shake = 0; fx.pop = 0; fx.squash = 0; fx.spawn = 1;
+  s.paused = false; veil.classList.remove("on");
+  btnPause.textContent = "PAUSE";
+  addFloat(W / 2, H / 2 - 40, "RESET", "#7df0ff", 48);
+  sfx.reset();
+  updateHUD();
+}
+
+function startGame(){
+  if (state.started) return;
+  state.started = true;
+  overlay.classList.add("hidden");
+  ensureAudio();
+  sfx.start();
+  fx.spawn = 1;
+}
+
+/* ---------------- HUD ---------------- */
+function updateHUD(){
+  const s = state;
+  elStreak.textContent = s.streak;
+  elSpeed.textContent  = "×" + s.speed;
+  elChip.textContent   = s.w;
+  let html = "";
+  const show = Math.min(s.streak, 10);
+  for (let i = 0; i < show; i++)
+    html += '<i style="background:' + CHIP_COLORS[i % CHIP_COLORS.length].c + '"></i>';
+  if (s.streak > 10) html += '<span class="more">+' + (s.streak - 10) + '</span>';
+  elPips.innerHTML = html;
+}
+
+/* ---------------- fixed-timestep update ---------------- */
+function tick(){
+  const s = state;
+  const d = DIRS[s.dir];
+  s.x += s.speed * d[0];
+  s.y += s.speed * d[1];
+
+  const lastT = trail[trail.length - 1];
+  if (!lastT || Math.abs(s.x - lastT.x) + Math.abs(s.y - lastT.y) >= 6){
+    trail.push({ x: s.x, y: s.y, w: s.w, h: s.h, color: s.color, a: .5 });
+    if (trail.length > 14) trail.shift();
+  }
+  for (let i = 0; i < trail.length; i++) trail[i].a -= .035;
+  while (trail.length && trail[0].a <= 0) trail.shift();
+
+  // exact same off-screen test as the original
+  if (s.x + s.w < 0 || s.x > W || s.y > H || s.y + s.h < 0) die();
+
+  fx.flash  = Math.max(0, fx.flash  - 0.045);
+  fx.shake  = Math.max(0, fx.shake  - 0.7);
+  fx.pop    = Math.max(0, fx.pop    - 0.05);
+  fx.squash = Math.max(0, fx.squash - 0.08);
+  fx.spawn  = Math.max(0, fx.spawn  - 0.06);
+
+  for (let i = particles.length - 1; i >= 0; i--){
+    const p = particles[i];
+    p.life -= p.dec * STEP;
+    if (p.life <= 0){ particles.splice(i, 1); continue; }
+    p.vy += p.g * STEP;
+    p.x += p.vx * STEP;
+    p.y += p.vy * STEP;
+  }
+  for (let i = rings.length - 1; i >= 0; i--){
+    const r = rings[i];
+    r.r += r.vr * STEP;
+    r.a -= 2.2 * STEP;
+    if (r.a <= 0) rings.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--){
+    const f = floats[i];
+    f.life -= STEP * .9;
+    f.y    -= 34 * STEP;
+    if (f.life <= 0) floats.splice(i, 1);
+  }
+}
+
+/* ambient parallax: stars flow against the chip's motion */
+function driftStars(dt){
+  const s = state;
+  const moving = s.started && !s.paused;
+  const d = DIRS[s.dir];
+  for (let i = 0; i < stars.length; i++){
+    const st = stars[i];
+    if (moving){
+      st.x -= d[0] * s.speed * 14 * st.z * dt;
+      st.y -= d[1] * s.speed * 14 * st.z * dt;
+    }
+    st.x -= 4 * st.z * dt;
+    st.y += 1.2 * st.z * dt;
+    st.p += dt * st.s;
+    if (st.x < -4) st.x += W + 8; else if (st.x > W + 4) st.x -= W + 8;
+    if (st.y < -4) st.y += H + 8; else if (st.y > H + 4) st.y -= H + 8;
+  }
+}
+
+/* ---------------- rendering ---------------- */
+function drawBase(){
+  const g = ctx.createRadialGradient(W * .5, H * .32, 60, W * .5, H * .55, W * .75);
+  g.addColorStop(0, "#301650");
+  g.addColorStop(.55, "#22103e");
+  g.addColorStop(1, "#140823");
+  ctx.fillStyle = g;
+  ctx.fillRect(-24, -24, W + 48, H + 48);
+
+  const gs = 64, off = (fx.t * 6) % gs;
+  ctx.strokeStyle = "rgba(186,140,255,0.05)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x = -gs + off; x <= W + gs; x += gs){ ctx.moveTo(x, -24); ctx.lineTo(x, H + 24); }
+  for (let y = -gs + off; y <= H + gs; y += gs){ ctx.moveTo(-24, y); ctx.lineTo(W + 24, y); }
+  ctx.stroke();
+}
+
+function drawStars(){
+  for (let i = 0; i < stars.length; i++){
+    const st = stars[i];
+    const tw = .35 + .55 * Math.abs(Math.sin(st.p));
+    ctx.globalAlpha = tw * (.35 + .65 * st.z);
+    ctx.fillStyle = "rgb(" + st.c + ")";
+    ctx.fillRect(st.x, st.y, st.r, st.r);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawPanel(){
+  const P = PANEL;
+  const pulse = .5 + .5 * Math.sin(fx.t * 2.4);
+  ctx.save();
+  rr(P.x, P.y, P.w, P.h, 14);
+  ctx.fillStyle = "rgba(196,44,196,0.14)";
+  ctx.shadowColor = "rgba(226,80,226,0.55)";
+  ctx.shadowBlur = 22 + 10 * pulse;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(238,120,238," + (.45 + .35 * pulse).toFixed(3) + ")";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  rr(P.x + 7, P.y + 7, P.w - 14, P.h - 14, 9);
+  ctx.setLineDash([7, 7]);
+  ctx.lineDashOffset = -((fx.t * 26) % 14);
+  ctx.strokeStyle = "rgba(238,120,238,0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "rgba(245,190,245,0.85)";
+  ctx.font = "600 13px " + MONO;
+  ctx.fillText("S C O R E", P.x + 22, P.y + 28);
+
+  const popScale = 1 + fx.pop * .45;
+  ctx.save();
+  ctx.translate(P.x + 22, P.y + 66);
+  ctx.scale(popScale, popScale);
+  ctx.fillStyle = fx.pop > 0 ? "#ffffff" : "#ffd9ff";
+  ctx.font = "700 40px " + MONO;
+  ctx.shadowColor = "rgba(255,120,255,0.8)";
+  ctx.shadowBlur = 14;
+  ctx.fillText(String(state.best), 0, 0);
+  ctx.restore();
+  ctx.restore();
+}
+
+function drawTrail(){
+  for (let i = 0; i < trail.length; i++){
+    const t = trail[i];
+    if (t.a <= 0) continue;
+    ctx.globalAlpha = t.a * .3;
+    ctx.fillStyle = CHIP_COLORS[t.color].c;
+    rr(t.x, t.y, t.w, t.h, 12);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawRings(){
+  for (let i = 0; i < rings.length; i++){
+    const r = rings[i];
+    ctx.globalAlpha = Math.max(0, r.a);
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawParticles(){
+  for (let i = 0; i < particles.length; i++){
+    const p = particles[i];
+    ctx.globalAlpha = Math.max(0, p.life);
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawChip(){
+  const s = state;
+  const col = CHIP_COLORS[s.color];
+  const sc = 1 - fx.spawn * .4;
+  const sx = 1 + fx.squash * .22, sy = 1 - fx.squash * .22;
+  const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(sc * sx, sc * sy);
+  ctx.translate(-cx, -cy);
+  ctx.globalAlpha = 1 - fx.spawn * .5;
+
+  ctx.shadowColor = col.c;
+  ctx.shadowBlur = 26;
+  ctx.fillStyle = col.c;
+  rr(s.x, s.y, s.w, s.h, 12);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  const hg = ctx.createRadialGradient(s.x + s.w * .25, s.y + s.h * .2, 4, s.x + s.w * .5, s.y + s.h * .5, Math.max(s.w, s.h) * .8);
+  hg.addColorStop(0, "rgba(255,255,255,0.4)");
+  hg.addColorStop(.5, "rgba(255,255,255,0.06)");
+  hg.addColorStop(1, "rgba(0,0,0,0.18)");
+  ctx.fillStyle = hg;
+  rr(s.x, s.y, s.w, s.h, 12);
+  ctx.fill();
+
+  ctx.strokeStyle = col.d;
+  ctx.lineWidth = 3;
+  rr(s.x + 1.5, s.y + 1.5, s.w - 3, s.h - 3, 10);
+  ctx.stroke();
+
+  if (s.w > 70){   // direction chevron
+    const d = DIRS[s.dir];
+    const cl = Math.min(s.w, s.h) * .22;
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.beginPath();
+    ctx.moveTo(cx + d[0] * cl, cy + d[1] * cl);
+    ctx.lineTo(cx - d[1] * cl * .8 - d[0] * cl * .4, cy + d[0] * cl * .8 - d[1] * cl * .4);
+    ctx.lineTo(cx + d[1] * cl * .8 - d[0] * cl * .4, cy - d[0] * cl * .8 - d[1] * cl * .4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+}
+
+function drawFloats(){
+  ctx.textAlign = "center";
+  for (let i = 0; i < floats.length; i++){
+    const f = floats[i];
+    ctx.globalAlpha = Math.min(1, f.life * 2.2);
+    ctx.font = "900 " + f.size + "px " + DISPLAY;
+    ctx.fillStyle = f.color;
+    ctx.shadowColor = "rgba(0,0,0,0.55)";
+    ctx.shadowBlur = 8;
+    ctx.fillText(f.text, f.x, f.y);
+  }
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "left";
+}
+
+function drawVignette(){
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * .45, W / 2, H / 2, W * .72);
+  g.addColorStop(0, "rgba(0,0,0,0)");
+  g.addColorStop(1, "rgba(8,2,14,0.55)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function render(){
+  const shx = fx.shake > .2 ? (Math.random() * 2 - 1) * fx.shake * .5 : 0;
+  const shy = fx.shake > .2 ? (Math.random() * 2 - 1) * fx.shake * .5 : 0;
+  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+  ctx.translate(shx, shy);
+  drawBase();
+  drawStars();
+  drawPanel();
+  drawTrail();
+  drawRings();
+  drawParticles();
+  drawChip();
+  drawFloats();
+  ctx.setTransform(viewScale, 0, 0, viewScale, 0, 0);
+  drawVignette();
+  if (fx.flash > 0){
+    ctx.fillStyle = "rgba(255,64,84," + (fx.flash * .22).toFixed(3) + ")";
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------------- main loop (fixed 60 Hz ticks, render every frame) ---------------- */
+let last = performance.now(), acc = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt < 0) dt = 0;
+  if (dt > 0.1) dt = 0.1;                 // no teleporting after a stalled tab
+  fx.t += dt;
+  driftStars(dt);
+  if (state.started && !state.paused){
+    acc += dt;
+    let guard = 0;
+    while (acc >= STEP && guard < 8){ tick(); acc -= STEP; guard++; }
+    if (guard >= 8) acc = 0;
+  }
+  render();
+}
+requestAnimationFrame(frame);
+
+/* ---------------- input ---------------- */
+function toLogical(e){
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / r.width  * W,
+    y: (e.clientY - r.top)  / r.height * H,
+  };
+}
+function overChip(p){                     // same bounds as pygame's collidepoint
+  const s = state;
+  return p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h;
+}
+
+canvas.addEventListener("pointerdown", (e) => {
+  ensureAudio();
+  if (!state.started || state.paused) return;
+  if (overChip(toLogical(e))) hitChip();
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!state.started || state.paused){ canvas.style.cursor = "default"; return; }
+  canvas.style.cursor = overChip(toLogical(e)) ? "pointer" : "crosshair";
+});
+overlay.addEventListener("pointerdown", () => startGame());
+veil.addEventListener("pointerdown", () => { if (state.started) togglePause(); });
+stage.addEventListener("contextmenu", (e) => e.preventDefault());
+
+function togglePause(){
+  if (!state.started) return;
+  state.paused = !state.paused;
+  veil.classList.toggle("on", state.paused);
+  btnPause.textContent = state.paused ? "RESUME" : "PAUSE";
+  if (!state.paused) acc = 0;
+}
+function toggleMute(){
+  muted = !muted;
+  btnMute.classList.toggle("off", muted);
+  btnMute.textContent = muted ? "MUTED" : "SOUND";
+}
+btnPause.addEventListener("click", (e) => { e.stopPropagation(); togglePause(); e.currentTarget.blur(); });
+btnMute .addEventListener("click", (e) => { e.stopPropagation(); toggleMute();  e.currentTarget.blur(); });
+btnReset.addEventListener("click", (e) => { e.stopPropagation(); if (state.started) restart(); e.currentTarget.blur(); });
+
+window.addEventListener("keydown", (e) => {
+  const k = e.key.toLowerCase();
+  if (k === "r"){
+    if (state.started) restart();
+  } else if (k === "m"){
+    toggleMute();
+  } else if (k === "p"){
+    togglePause();
+  } else if (k === "enter" || k === " "){
+    e.preventDefault();
+    if (!state.started) startGame();
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && state.started && !state.paused) togglePause();
+});
+
+/* ---------------- go ---------------- */
+updateHUD();
+})();
+</script>
+</body>
+</html>
+
